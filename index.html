@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SAM | THE BUILDER</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/Draggable.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap');
+
+        :root {
+            --blue: #0047FF; --pink: #FF00E6; --yellow: #FFEF00;
+            --white: #FFFFFF; --black: #000000; --border: clamp(4px, 1vw, 8px) solid var(--black);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { width: 100%; min-height: 100%; background-color: var(--blue); font-family: 'Space Mono', monospace; color: var(--black); text-transform: uppercase; overflow-x: hidden; }
+        body { cursor: none; }
+
+        .grain-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; z-index: 10000; pointer-events: none; opacity: 0.12; background-image: url("https://upload.wikimedia.org/wikipedia/commons/7/76/1k_Stop_Sign_Noise.png"); }
+
+        /* CURSOR */
+        #cursor-main { width: 10px; height: 10px; background: var(--black); position: fixed; top: 0; left: 0; pointer-events: none; z-index: 20000; border-radius: 50%; display: none; }
+        #cursor-follower { width: 40px; height: 40px; border: 2px solid var(--black); position: fixed; top: 0; left: 0; pointer-events: none; z-index: 19999; backdrop-filter: invert(1); display: none; }
+        #cursor-text { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 20001; font-size: 10px; font-weight: 700; background: var(--yellow); padding: 2px 8px; border: 2px solid var(--black); white-space: nowrap; box-shadow: 4px 4px 0px var(--black); display: none; }
+        @media (hover: hover) { #cursor-main, #cursor-follower, #cursor-text { display: block; } }
+
+        #wipe-box { position: fixed; top: 0; left: -100%; width: 100%; height: 100%; background: var(--black); z-index: 15000; }
+
+        /* HUD */
+        .breadcrumb { position: fixed; top: 15px; left: 15px; font-weight: 700; font-size: 1rem; z-index: 1000; background: var(--white); padding: 5px 10px; border: 3px solid var(--black); box-shadow: 4px 4px 0px var(--black); }
+        .portfolio-link { position: fixed; bottom: 15px; left: 15px; color: var(--black); font-weight: 700; font-size: 0.8rem; padding: 10px 15px; border: 3px solid var(--black); box-shadow: 5px 5px 0px var(--black); z-index: 1001; text-decoration: none; background-color: var(--white); }
+        .gemini-power { position: fixed; bottom: 15px; right: 15px; background: var(--black); color: var(--yellow); font-weight: 700; font-size: 0.7rem; padding: 5px 10px; border: 2px solid var(--black); box-shadow: 3px 3px 0px var(--yellow); z-index: 1001; }
+
+        /* PAGE SYSTEM */
+        .page { position: absolute; top: 0; left: 0; width: 100%; height: 100vh; display: flex; align-items: center; justify-content: center; visibility: hidden; opacity: 0; padding: 20px; }
+        .page.active { visibility: visible; opacity: 1; z-index: 10; }
+        .page-viewport { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+
+        .content-card-layer { position: relative; z-index: 20; width: 100%; max-width: 1400px; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+        .brutal-card { background: var(--white); border: var(--border); padding: clamp(20px, 5vw, 60px); box-shadow: clamp(10px, 2vw, 20px) clamp(10px, 2vw, 20px) 0px var(--black); position: relative; width: 85%; pointer-events: auto; }
+
+        /* STICKER FIELD */
+        .sticker-field { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 30; pointer-events: none; }
+        .fact-sticker { 
+            position: absolute; 
+            padding: 12px; 
+            background: var(--white); 
+            border: 3px solid var(--black); 
+            font-weight: 700; 
+            font-size: 0.8rem; 
+            box-shadow: 5px 5px 0px var(--black); 
+            width: clamp(160px, 20vw, 220px); 
+            pointer-events: auto; 
+            cursor: grab; 
+            z-index: 31;
+            will-change: transform;
+        }
+
+        h1 { font-family: 'Archivo Black', sans-serif; font-size: clamp(1.6rem, 7vw, 4.5rem); line-height: 1.1; letter-spacing: -1px; margin-bottom: 5px; display: flex; flex-wrap: wrap; align-items: center; gap: 0.3ch; }
+        
+        .no-widow { display: inline-flex; align-items: center; white-space: nowrap; gap: 0.3ch; }
+        .word-wrap { display: inline-block; white-space: nowrap; }
+        
+        .word-anchor { display: inline-flex; background: var(--pink); color: var(--white); padding: 0 clamp(10px, 3vw, 30px); min-width: 8ch; justify-content: center; overflow: hidden; height: 1.2em; vertical-align: middle; position: relative; box-shadow: 4px 4px 0px var(--black); }
+
+        .char { display: inline-block; white-space: pre; position: relative; }
+        .elastic-char { transform-origin: bottom; }
+        .flip-char { transform-style: preserve-3d; }
+
+        @media (max-width: 768px) {
+            body { cursor: auto; overflow-y: auto; overflow-x: hidden; }
+            .page { height: auto; min-height: 100vh; position: relative; display: none; padding: 80px 15px; }
+            .page.active { display: flex; }
+            .page-viewport { flex-direction: column; justify-content: flex-start; }
+            .brutal-card { width: 95%; padding: 30px 20px; z-index: 10; }
+            .sticker-field { position: relative; width: 100%; height: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 15px; margin-top: 40px; pointer-events: auto; }
+            .fact-sticker { position: relative !important; top: auto !important; left: auto !important; width: 100%; max-width: 300px; }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="grain-overlay"></div>
+    <div id="cursor-main"></div>
+    <div id="cursor-follower"></div>
+    <div id="cursor-text">CLICK_TO_EXPLORE</div>
+    <div id="wipe-box"></div> 
+    
+    <div class="breadcrumb">0<span id="pg-num" style="color: var(--blue);">1</span> / 03</div>
+    <a href="https://cazerdesign.com/" target="_blank" class="portfolio-link">PORTFOLIO</a>
+    <div class="gemini-power">Powered by Gemini</div>
+
+    <section class="page active" id="p1">
+        <div class="page-viewport">
+            <div class="sticker-field">
+                <div class="fact-sticker magnetic" style="top: 10%; left: 5%;">Matcha morning, chai afternoon 🍵</div>
+                <div class="fact-sticker magnetic" style="top: 20%; right: 5%;">Thrives in crowded rooms ⚡</div>
+                <div class="fact-sticker magnetic" style="bottom: 25%; left: 8%;">Better with more plants 🪴</div>
+            </div>
+            <div class="content-card-layer">
+                <div class="brutal-card">
+                    <h1>HI, I'M SAM.</h1>
+                    <h1>
+                        <span class="no-widow">I'M A 
+                            <span class="word-anchor"><span id="flip-word">CREATIVE</span></span>
+                        </span>
+                    </h1>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="page" id="p2" style="background: var(--pink);">
+        <div class="page-viewport">
+            <div class="sticker-field">
+                <div class="fact-sticker magnetic" style="top: 12%; right: 8%;">Learning something new 📚</div>
+                <div class="fact-sticker magnetic" style="bottom: 15%; left: 10%;">Hand-made mindset 🧶</div>
+            </div>
+            <div class="content-card-layer">
+                <div class="brutal-card">
+                    <h1 id="elastic-h1-1"></h1>
+                    <h1 id="elastic-h1-2"></h1>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="page" id="p3" style="background: var(--yellow);">
+        <div class="page-viewport">
+            <div class="sticker-field">
+                <div class="fact-sticker magnetic" style="top: 15%; left: 10%;">Designer by day, chef by night 🍳</div>
+                <div class="fact-sticker magnetic" style="bottom: 20%; right: 10%;">Born 2003, grew up alongside the internet</div>
+            </div>
+            <div class="content-card-layer">
+                <div class="brutal-card" style="background: var(--black); color: var(--white); border-color: var(--white);">
+                    <h1 id="flip-h1-1"></h1>
+                    <h1 id="flip-h1-2"></h1>
+                    <h1 id="flip-h1-3"></h1> 
+                    <h1 id="flip-h1-4" style="color: var(--pink);"></h1> 
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <script>
+        gsap.registerPlugin(Draggable);
+        let current = 1;
+        const brightPopColors = ['#FF00E6', '#00FF94', '#0047FF', '#FF5C00', '#FFEF00'];
+        const pageBgColors = ['#0047FF', '#FF00E6', '#FFEF00'];
+
+        function splitTextAdvanced(text, containerId, className) {
+            const container = document.getElementById(containerId);
+            if(!container) return;
+            const words = text.split(" ");
+            words.forEach((word, index) => {
+                const isWidowRisk = (index >= words.length - 2 && words.length > 1);
+                let targetContainer = container;
+                if (isWidowRisk) {
+                    let widowSpan = container.querySelector('.no-widow-group');
+                    if (!widowSpan) {
+                        widowSpan = document.createElement("span");
+                        widowSpan.className = "no-widow no-widow-group";
+                        container.appendChild(widowSpan);
+                    }
+                    targetContainer = widowSpan;
+                }
+                const wordSpan = document.createElement("span");
+                wordSpan.className = "word-wrap";
+                word.split("").forEach(char => {
+                    const charSpan = document.createElement("span");
+                    charSpan.innerText = char;
+                    charSpan.className = `char ${className}`;
+                    wordSpan.appendChild(charSpan);
+                });
+                targetContainer.appendChild(wordSpan);
+                if (index < words.length - 1) targetContainer.appendChild(document.createTextNode(" "));
+            });
+        }
+
+        splitTextAdvanced("I MAKE THINGS", "elastic-h1-1", "elastic-char");
+        splitTextAdvanced("THAT FEEL ALIVE", "elastic-h1-2", "elastic-char");
+        splitTextAdvanced("I'M NOT HERE TO", "flip-h1-1", "flip-char");
+        splitTextAdvanced("FOLLOW THE PATH.", "flip-h1-2", "flip-char");
+        splitTextAdvanced("I'M HERE TO", "flip-h1-3", "flip-char");
+        splitTextAdvanced("BUILD IT.", "flip-h1-4", "flip-char");
+
+        // MAGNET PHYSICS LOGIC
+        const stickers = document.querySelectorAll('.magnetic');
+        
+        window.addEventListener('mousemove', (e) => {
+            gsap.to("#cursor-main", { x: e.clientX, y: e.clientY, duration: 0 });
+            gsap.to("#cursor-follower", { x: e.clientX, y: e.clientY, xPercent: -50, yPercent: -50, duration: 0.1 });
+            gsap.to("#cursor-text", { x: e.clientX + 20, y: e.clientY + 20, duration: 0.2 });
+
+            // Proximity Pull
+            stickers.forEach(sticker => {
+                const rect = sticker.getBoundingClientRect();
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                
+                const deltaX = e.clientX - centerX;
+                const deltaY = e.clientY - centerY;
+                const distance = Math.sqrt(deltaX * deltaX + deltaY * deltaY);
+                
+                if (distance < 250) { // Detection radius
+                    const pull = (250 - distance) / 10; // Strength of pull
+                    gsap.to(sticker, {
+                        x: deltaX / pull,
+                        y: deltaY / pull,
+                        duration: 0.4,
+                        ease: "power2.out"
+                    });
+                } else {
+                    gsap.to(sticker, { x: 0, y: 0, duration: 0.6 });
+                }
+            });
+        });
+
+        Draggable.create(".magnetic", {
+            type: "x,y",
+            edgeResistance: 0.65,
+            inertia: true,
+            onPress: function() {
+                gsap.set(this.target, { zIndex: 100 });
+                gsap.to(this.target, { scale: 1.1, duration: 0.2 });
+            },
+            onRelease: function() {
+                gsap.to(this.target, { scale: 1, duration: 0.5, ease: "elastic.out(1, 0.3)" });
+            }
+        });
+
+        // Background Float
+        gsap.to(".magnetic", {
+            rotation: "random(-3, 3)",
+            duration: "random(2, 4)",
+            repeat: -1,
+            yoyo: true,
+            ease: "sine.inOut"
+        });
+
+        document.addEventListener('mouseover', (e) => {
+            const char = e.target;
+            if (char.classList.contains('elastic-char')) {
+                gsap.to(char, { scaleY: 1.3, scaleX: 1.1, color: '#FF00E6', duration: 0.15 });
+                gsap.to(char, { scaleY: 1, scaleX: 1, color: "inherit", duration: 0.7, delay: 0.15, ease: "elastic.out(1, 0.4)" });
+            }
+            if (char.classList.contains('flip-char')) {
+                const randomColor = brightPopColors[Math.floor(Math.random() * brightPopColors.length)];
+                gsap.to(char, { rotationX: 180, color: randomColor, duration: 0.2 });
+                gsap.to(char, { rotationX: 0, color: "inherit", duration: 0.8, delay: 0.1, ease: "back.out(2)" });
+            }
+        });
+
+        const words = ["CREATIVE", "MAKER", "DOER", "BUILDER"];
+        let wIdx = 0;
+        setInterval(() => {
+            const el = document.getElementById('flip-word');
+            if(!el) return;
+            gsap.to(el, { y: -50, opacity: 0, duration: 0.2, onComplete: () => {
+                wIdx = (wIdx + 1) % words.length;
+                el.innerText = words[wIdx];
+                gsap.fromTo(el, { y: 50, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4, ease: "back.out(1.7)" });
+            }});
+        }, 2200);
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.closest('.fact-sticker') || e.target.closest('a') || e.target.closest('.char')) return;
+            let next = (current % 3) + 1;
+            const wipe = document.getElementById('wipe-box');
+            gsap.set(wipe, { backgroundColor: brightPopColors[Math.floor(Math.random() * brightPopColors.length)] });
+            const tl = gsap.timeline();
+            tl.to(wipe, { left: "0%", duration: 0.4, ease: "expo.inOut" });
+            tl.add(() => {
+                document.getElementById(`p${current}`).classList.remove('active');
+                document.getElementById(`p${next}`).classList.add('active');
+                document.body.style.backgroundColor = pageBgColors[next-1];
+                document.getElementById('pg-num').innerText = next;
+                current = next;
+                window.scrollTo(0,0);
+            });
+            tl.to(wipe, { left: "100%", duration: 0.4, ease: "expo.inOut" });
+            tl.set(wipe, { left: "-100%" });
+        });
+    </script>
+</body>
+</html>
